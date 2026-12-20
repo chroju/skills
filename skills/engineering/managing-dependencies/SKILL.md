@@ -71,7 +71,8 @@ human-readable version beside it in a comment:
 - Container images: the registry digest (`@sha256:...`), not the tag
   alone — tags are reassigned on every rebuild
 - CI actions referenced from a git repository: the full commit SHA, not
-  a branch or version tag — tags can be moved
+  a branch or version tag — tags can be moved. GitHub Actions can keep
+  that SHA in a lockfile instead; see the next section
 
 Registry-published artifacts whose versions are immutable once released
 (most language packages, Terraform providers and registry modules) need
@@ -79,6 +80,36 @@ only the exact version. Where a lockfile exists, commit it: it records
 the checksums the version string alone does not
 (`.terraform.lock.hcl`, and note it must cover every platform CI and
 developers run on).
+
+### GitHub Actions: lockfile or SHA in the workflow
+
+`gh actions-lock` (a `gh` extension, `github/gh-actions-lock`) records
+the commit of every action a workflow uses, including the actions those
+actions use, in `.github/workflows/actions.lock`, and the runner enforces
+it for the workflows listed there. SHAs in the workflow file cannot cover
+that transitive part. Choose per workflow, by what the repository already
+does:
+
+- **Workflow listed in `actions.lock`, or a new one in a repository that
+  has the file**: reference actions by full version tag (`@v7.0.1`,
+  chosen with the cooldown above), without SHAs in the workflow, and run
+  `gh actions-lock <workflow path>`. Without the path it also rewrites
+  and locks every other workflow.
+- **First workflow of a repository on github.com or GHE.com**: adopt the
+  lockfile the same way and commit it with the workflow.
+- **Any other existing workflow**: pin by SHA. Suggest the lockfile in
+  your report, but migrate only when asked.
+- **GitHub Enterprise Server**: not supported; pin by SHA.
+
+If the extension is missing and you cannot install it, say so: pin a
+first workflow by SHA, and leave a repository that has a lockfile with
+the command the user must run before merging.
+
+The lockfile does not cover reusable workflows called from another
+repository (`jobs.<id>.uses`). Pin those to the full commit SHA with a
+version comment in every case. In a repository with a lockfile, a
+workflow that only makes such calls still needs its own entry, so run
+`gh actions-lock` for it too.
 
 ## Choosing a dependency
 
@@ -125,3 +156,9 @@ Terraform as first-class ecosystems, and both understand digest and SHA
 pins well enough to bump the pin and rewrite the accompanying version
 comment. Digest-pinned dependencies especially need the bot: nothing
 about them changes on its own, so without it they never move.
+
+Both bots regenerate an existing `actions.lock` in the same PR as the
+action bump, without extra configuration or a CI job (a self-hosted
+Renovate that does not install its own tools needs `gh` and the
+extension present). Neither is a way to add a workflow to the lockfile:
+run `gh actions-lock` when adding one.
